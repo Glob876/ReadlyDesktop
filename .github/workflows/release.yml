@@ -1,0 +1,121 @@
+name: Release
+on:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+          - os: windows-2022
+            platform: win32
+            arch: x64
+          - os: macos-latest
+            platform: darwin
+            arch: arm64
+          - os: macos-15-intel
+            platform: darwin
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Install npm dependencies from the lockfile
+        run: npm ci
+      - name: Stamp version from the tag
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          npm version "$version" --no-git-tag-version --allow-same-version
+          echo "READLY_RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install Linux packaging tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev
+          curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          echo "APPIMAGETOOL=/tmp/appimagetool" >> "$GITHUB_ENV"
+      - name: Build application
+        run: npm run build
+      - name: Package release artifacts
+        run: node scripts/package-release.mjs
+        env:
+          READLY_NO_LEGACY: "1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}-${{ matrix.arch }}
+          path: release/artifacts/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Attach successful artifacts to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          prerelease=false
+          if [[ "$tag" == *-* ]]; then
+            prerelease=true
+          fi
+          notes=$(cat <<EOF
+          ## Readly ${version}
+
+          Сборка по тегу \`${tag}\`.
+
+          В релиз попали артефакты платформ, которые успешно собрались:
+          - Linux: AppImage, deb и tar.gz
+          - Windows: zip с переносимой папкой приложения
+          - macOS: dmg и zip для arm64 и x64
+
+          Если какой-то файл отсутствует, соответствующая платформа не собралась. Подпись установщиков не выполнялась.
+          EOF
+          )
+          shopt -s nullglob
+          files=(artifacts/*)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if ((${#files[@]})); then
+              gh release upload "$tag" "${files[@]}" --clobber
+            fi
+            if [[ "$prerelease" == true ]]; then
+              gh release edit "$tag" --prerelease --notes "$notes"
+            else
+              gh release edit "$tag" --notes "$notes"
+            fi
+          else
+            args=(release create "$tag" --title "Readly ${version}" --notes "$notes")
+            if [[ "$prerelease" == true ]]; then
+              args+=(--prerelease)
+            fi
+            if ((${#files[@]})); then
+              args+=("${files[@]}")
+            fi
+            gh "${args[@]}"
+          fi
