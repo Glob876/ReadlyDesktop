@@ -78,6 +78,45 @@ test("installer refuses unrelated directories and preserves the previous version
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("macOS packaging produces a branded Readly.app bundle", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "readly-macos-"));
+  try {
+    await put(root, "package.json", JSON.stringify({ name: "readly-desktop", productName: "Readly", version: "0.1.0", main: "dist-electron/electron/main.js" }));
+    for (const file of ["dist/index.html", "dist-electron/electron/main.js", "assets/icon.png", "assets/icon.svg", "src/assets/icons/LICENSE", "README.md", "native/Cargo.lock", "package-lock.json"]) await put(root, file);
+    await put(root, "native/target/release/readly-core");
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron", "electron", 0o755);
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/Resources/default_app.asar");
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/Info.plist", `<?xml version="1.0"?>
+<plist version="1.0"><dict>
+<key>CFBundleDisplayName</key><string>Electron</string>
+<key>CFBundleExecutable</key><string>Electron</string>
+<key>CFBundleIdentifier</key><string>com.github.Electron</string>
+<key>CFBundleName</key><string>Electron</string>
+<key>ElectronAsarIntegrity</key><dict><key>Resources/default_app.asar</key><dict></dict></dict>
+<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+</dict></plist>`);
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper", "helper", 0o755);
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/Info.plist", "<plist><dict><key>CFBundleName</key><string>Electron Helper</string><key>CFBundleIdentifier</key><string>com.github.Electron.helper</string></dict></plist>");
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU)", "gpu", 0o755);
+    await put(root, "node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/Info.plist", "<plist><dict><key>CFBundleName</key><string>Electron Helper (GPU)</string></dict></plist>");
+    const release = await pack({ root, platform: "darwin", arch: "arm64" });
+    const app = path.join(release, "Readly.app/Contents");
+    await access(path.join(app, "MacOS/Readly"));
+    await access(path.join(app, "Resources/app/dist/index.html"));
+    await access(path.join(app, "Resources/readly-core"));
+    await access(path.join(app, "Frameworks/Readly Helper.app/Contents/MacOS/Readly Helper"));
+    await access(path.join(app, "Frameworks/Readly Helper (GPU).app/Contents/MacOS/Readly Helper (GPU)"));
+    await assert.rejects(access(path.join(app, "MacOS/Electron")));
+    await assert.rejects(access(path.join(app, "Resources/default_app.asar")));
+    const plist = await readFile(path.join(app, "Info.plist"), "utf8");
+    assert.match(plist, /<string>Readly<\/string>/);
+    assert.match(plist, /app\.readly\.desktop/);
+    assert.doesNotMatch(plist, /ElectronAsarIntegrity/);
+    const packaged = JSON.parse(await readFile(path.join(app, "Resources/app/package.json"), "utf8"));
+    assert.equal(packaged.main, "dist-electron/electron/main.js");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("Windows packaging includes an executable, Rust exe and standalone Start-menu/PATH installer", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "readly-windows-"));
   try {

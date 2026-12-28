@@ -6,7 +6,7 @@
 
 ## Запуск
 
-Нужны Node.js, npm и стабильный Rust с Cargo. В Linux также нужны системные библиотеки Electron и работающая графическая сессия.
+Нужны Node.js, npm и стабильный Rust 1.85+ с Cargo (edition 2024). В Linux также нужны системные библиотеки Electron и работающая графическая сессия.
 
 ```sh
 ./run.sh
@@ -80,7 +80,7 @@ npm run pack
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1
 ```
 
-Скрипт использует [ручную упаковку Electron](https://www.electronjs.org/docs/latest/tutorial/application-distribution), сохраняет его лицензии и включает лицензию Lucide. Готовый `Readly.exe` является приложением; для установки служит `Install.ps1`. Подпись приложения сертификатом и отдельный установочный `.exe` пока не создаются. Автоматическая упаковка и установка macOS не поддерживаются.
+Скрипт использует [ручную упаковку Electron](https://www.electronjs.org/docs/latest/tutorial/application-distribution), сохраняет его лицензии и включает лицензию Lucide. Готовый `Readly.exe` является приложением; для установки служит `Install.ps1`. Подпись приложения сертификатом и отдельный установочный `.exe` пока не создаются. На macOS `npm run build` и `node scripts/pack.mjs` собирают `release/Readly-darwin-<архитектура>/Readly.app`; установка в систему и Readly Legacy для macOS не поддерживаются.
 
 ### Windows-сборка из Linux
 
@@ -182,7 +182,7 @@ cargo clippy --manifest-path native/Cargo.toml -- -D warnings
 npm run test:ui
 ```
 
-Для UI-тестов требуется графическая сессия (или `xvfb-run -a -s "-screen 0 1920x1080x24" npm run test:ui`). Тесты используют временные профили: проверяют занятия, подсказки и разбор, библиотеку, черновики после перезапуска, режимы, темы, повторения, импорт/экспорт и восстановление связи. `npm test` предварительно собирает release-ядро и Electron, чтобы не проверять устаревший бинарник. CI запускает сборку, проверки Rust/TypeScript и UI-тесты. Скриншоты сохраняются в `test-results/`.
+Для UI-тестов требуется графическая сессия (или `xvfb-run -a -s "-screen 0 1920x1080x24" npm run test:ui`). Тесты используют временные профили: проверяют занятия, подсказки и разбор, библиотеку, черновики после перезапуска, режимы, темы, повторения, импорт/экспорт и восстановление связи. `npm test` предварительно собирает release-ядро и Electron, чтобы не проверять устаревший бинарник. CI запускает установку по lock-файлу, lint, проверку типов, сборку, проверки Rust/TypeScript и UI-тесты. Релизные пакеты для Linux, Windows и macOS собирает workflow при пуше тега `v*`. Скриншоты сохраняются в `test-results/`.
 
 ## Логотип и иконки
 

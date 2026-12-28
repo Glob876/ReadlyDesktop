@@ -57,6 +57,10 @@ for (const tab of ["poem", "appearance"]) {
       const page = await app.firstWindow();
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
+      // Splash keeps #app inert, and intercepting IPC before the first load
+      // leaves the window stuck on the startup screen.
+      await expect(page.locator(".startup-splash")).toHaveCount(0, { timeout: 15000 });
+      await expect(page.getByRole("button", { name: "Настройки", exact: true })).toBeVisible();
       const response = await page.evaluate(() => window.readly.request({ op: "load" }));
       await app.evaluate(({ ipcMain }, response) => {
         ipcMain.removeHandler("readly:request");

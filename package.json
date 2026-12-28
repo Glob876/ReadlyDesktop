@@ -12,6 +12,7 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm run check && node scripts/cargo.mjs build --release --manifest-path native/Cargo.toml && vite build && tsc -p electron/tsconfig.json",
     "check": "tsc --noEmit && tsc -p electron/tsconfig.json --noEmit",
+    "lint": "cargo fmt --manifest-path native/Cargo.toml --check && cargo clippy --manifest-path native/Cargo.toml --all-targets -- -D warnings",
     "start": "electron .",
     "test": "node scripts/cargo.mjs test --manifest-path native/Cargo.toml && node --test tests/*.test.mjs",
     "test:ui": "playwright test",
